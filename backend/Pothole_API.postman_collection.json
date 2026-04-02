@@ -1,0 +1,177 @@
+{
+  "info": {
+    "name": "Pothole API",
+    "_postman_id": "pothole-api-collection",
+    "description": "Complete API collection for the Pothole Detection Backend.\n\nSetup:\n1. Set the `baseUrl` variable to http://localhost:5000\n2. Run POST /auth/login first to get a token\n3. The token is automatically saved to the `token` variable",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000", "type": "string" },
+    { "key": "token",   "value": "",                      "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Health",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/health",
+        "description": "Check if the server is running"
+      }
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/register",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Admin User\",\n  \"email\": \"admin@pothole.app\",\n  \"password\": \"password123\",\n  \"role\": \"admin\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const json = pm.response.json();",
+                  "if (json.token) pm.collectionVariables.set('token', json.token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/auth/login",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@pothole.app\",\n  \"password\": \"password123\"\n}"
+            },
+            "description": "Token is auto-saved to the `token` variable after login"
+          }
+        },
+        {
+          "name": "Get Me",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/me",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Potholes",
+      "item": [
+        {
+          "name": "Create Pothole (vehicle unit)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/potholes",
+            "description": "No auth required. Upload an image file + location data (as the Python script does).",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "image",      "type": "file",  "src": "" },
+                { "key": "latitude",   "type": "text",  "value": "19.0760" },
+                { "key": "longitude",  "type": "text",  "value": "72.8777" },
+                { "key": "confidence", "type": "text",  "value": "0.82" },
+                { "key": "timestamp",  "type": "text",  "value": "2024-06-15T08:00:00Z" },
+                { "key": "region",     "type": "text",  "value": "Ward-A" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get All Potholes",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/potholes?page=1&limit=20",
+              "query": [
+                { "key": "page",     "value": "1" },
+                { "key": "limit",    "value": "20" },
+                { "key": "status",   "value": "",     "disabled": true },
+                { "key": "region",   "value": "",     "disabled": true },
+                { "key": "severity", "value": "high", "disabled": true }
+              ]
+            },
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          }
+        },
+        {
+          "name": "Get Pothole by ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/potholes/:id",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          }
+        },
+        {
+          "name": "Update Status",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/potholes/:id/status",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"in_progress\",\n  \"note\": \"Work crew dispatched\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Assign Worker",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/potholes/:id/assign",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{token}}" },
+              { "key": "Content-Type",  "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workerId\": \"PASTE_WORKER_USER_ID_HERE\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Submit Repair Proof",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/potholes/:id/repair",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                { "key": "image", "type": "file", "src": "" }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Stats",
+      "item": [
+        {
+          "name": "Overview",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/stats/overview",
+            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }]
+          }
+        }
+      ]
+    }
+  ]
+}

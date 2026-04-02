@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🔌 Socket.io Live Test — Pothole Backend</title>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    /* ── Design system ────────────────────────────────────────────── */
+    :root {
+      --bg:        #0a0f1e;
+      --surface:   #111827;
+      --border:    #1f2937;
+      --accent:    #6366f1;
+      --green:     #22c55e;
+      --yellow:    #eab308;
+      --red:       #ef4444;
+      --text:      #f1f5f9;
+      --muted:     #64748b;
+      --radius:    12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+    header h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, #6366f1, #22d3ee);
+      -webkit-background-clip: text;
+      background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 0.25rem;
+    }
+    header p { color: var(--muted); font-size: 0.875rem; }
+
+    /* ── Layout ────────────────────────────────────────────────────── */
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    @media (max-width: 700px) { .grid { grid-template-columns: 1fr; } }
+
+    /* ── Card ──────────────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.5rem;
+    }
+    .card h2 {
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      margin-bottom: 1rem;
+    }
+
+    /* ── Connection status pill ────────────────────────────────────── */
+    #status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.4rem 1rem;
+      border-radius: 99px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      background: #1a2035;
+      border: 1px solid var(--border);
+      margin-bottom: 1rem;
+      transition: all 0.3s;
+    }
+    #status-pill .dot {
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background 0.3s;
+    }
+    #status-pill.connected   { border-color: var(--green); }
+    #status-pill.connected .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    #status-pill.disconnected { border-color: var(--red); }
+    #status-pill.disconnected .dot { background: var(--red); }
+
+    /* ── Metrics row ───────────────────────────────────────────────── */
+    .metrics {
+      display: flex;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+    .metric {
+      flex: 1;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.75rem;
+      text-align: center;
+    }
+    .metric .val {
+      font-size: 1.75rem;
+      font-weight: 800;
+      color: var(--accent);
+      line-height: 1;
+    }
+    .metric .lbl { font-size: 0.7rem; color: var(--muted); margin-top: 3px; }
+
+    /* ── Event log ─────────────────────────────────────────────────── */
+    #event-log {
+      height: 320px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .event-item {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.6rem 0.75rem;
+      font-size: 0.78rem;
+      font-family: monospace;
+      animation: slideIn 0.3s ease;
+      border-left: 3px solid var(--border);
+    }
+    .event-item.new      { border-left-color: var(--red); }
+    .event-item.updated  { border-left-color: var(--yellow); }
+    .event-item.clients  { border-left-color: var(--accent); }
+    .event-item.system   { border-left-color: var(--green); }
+    .event-meta { color: var(--muted); margin-bottom: 3px; }
+    .event-body { color: #94a3b8; word-break: break-all; }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ── Controls ──────────────────────────────────────────────────── */
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    label { font-size: 0.78rem; color: var(--muted); }
+    input, select {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      padding: 0.5rem 0.75rem;
+      font-size: 0.85rem;
+      width: 100%;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+
+    .btn {
+      width: 100%;
+      padding: 0.65rem;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+      margin-bottom: 0.5rem;
+    }
+    .btn:hover  { opacity: 0.85; }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+    .btn-danger  { background: var(--red); color: #fff; }
+
+    /* ── Explanation box ───────────────────────────────────────────── */
+    .info-box {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 8px;
+      padding: 1rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.7;
+      margin-top: 0.75rem;
+    }
+    .info-box strong { color: var(--text); }
+
+    /* ── Flow diagram ──────────────────────────────────────────────── */
+    .flow {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.3rem;
+      font-size: 0.75rem;
+      margin-top: 0.75rem;
+    }
+    .flow-step {
+      background: #1f2937;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.3rem 0.6rem;
+      white-space: nowrap;
+    }
+    .flow-arrow { color: var(--accent); font-size: 1rem; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🔌 Socket.io Live Test</h1>
+  <p>Real-time event monitor for the Pothole Detection Backend</p>
+</header>
+
+<div class="grid">
+
+  <!-- ── LEFT: Connection + Log ───────────────────────────────────── -->
+  <div>
+    <div class="card" style="margin-bottom:1.5rem">
+      <h2>Connection</h2>
+
+      <div id="status-pill" class="disconnected">
+        <span class="dot"></span>
+        <span id="status-label">Disconnected</span>
+      </div>
+
+      <div class="metrics">
+        <div class="metric">
+          <div class="val" id="metric-dashboards">0</div>
+          <div class="lbl">Dashboards Live</div>
+        </div>
+        <div class="metric">
+          <div class="val" id="metric-new">0</div>
+          <div class="lbl">New Potholes</div>
+        </div>
+        <div class="metric">
+          <div class="val" id="metric-events">0</div>
+          <div class="lbl">Total Events</div>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label>Backend URL</label>
+        <input id="backend-url" value="http://localhost:5000" />
+      </div>
+
+      <button class="btn btn-primary" onclick="connect()">Connect</button>
+      <button class="btn btn-danger"  onclick="disconnect()">Disconnect</button>
+    </div>
+
+    <div class="card">
+      <h2>📨 Event Log <span style="float:right;cursor:pointer;font-size:0.75rem;color:var(--muted)" onclick="clearLog()">Clear</span></h2>
+      <div id="event-log">
+        <div class="event-item system">
+          <div class="event-meta">system · ready</div>
+          <div class="event-body">Enter the backend URL above and click Connect.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── RIGHT: Controls + Explanation ────────────────────────────── -->
+  <div>
+    <div class="card" style="margin-bottom:1.5rem">
+      <h2>⚡ Simulate Pothole Detection</h2>
+      <p style="font-size:0.78rem;color:var(--muted);margin-bottom:1rem">
+        Sends a POST /api/potholes request (just like the Python script does).
+        Watch the event log for the real-time response.
+      </p>
+
+      <div class="field-group">
+        <label>Latitude</label>
+        <input id="sim-lat" value="19.0760" type="number" step="0.0001" />
+      </div>
+      <div class="field-group">
+        <label>Longitude</label>
+        <input id="sim-lng" value="72.8777" type="number" step="0.0001" />
+      </div>
+      <div class="field-group">
+        <label>Confidence (0–1)</label>
+        <input id="sim-conf" value="0.82" type="number" step="0.01" min="0" max="1" />
+      </div>
+      <div class="field-group">
+        <label>Region</label>
+        <select id="sim-region">
+          <option>Ward-A</option>
+          <option>Ward-B</option>
+          <option>Ward-C</option>
+          <option value="unknown">unknown</option>
+        </select>
+      </div>
+
+      <button class="btn btn-primary" onclick="simulateDetection()">🕳️  Send Detection</button>
+      <button class="btn btn-outline" onclick="randomize()">🎲  Randomize GPS</button>
+
+      <div id="sim-result" style="font-size:0.75rem;color:var(--muted);margin-top:0.5rem;min-height:20px"></div>
+    </div>
+
+    <div class="card">
+      <h2>📖 How It Works</h2>
+
+      <div class="flow">
+        <div class="flow-step">🐍 Python detect.py</div>
+        <span class="flow-arrow">→</span>
+        <div class="flow-step">POST /api/potholes</div>
+        <span class="flow-arrow">→</span>
+        <div class="flow-step">MongoDB save</div>
+        <span class="flow-arrow">→</span>
+        <div class="flow-step">Socket.io emit</div>
+        <span class="flow-arrow">→</span>
+        <div class="flow-step">🗺️ Map updates</div>
+      </div>
+
+      <div class="info-box">
+        <strong>Normal HTTP (REST API)</strong><br>
+        The browser asks → the server replies → the connection closes.
+        The browser can never receive a message it didn't ask for.<br><br>
+
+        <strong>WebSocket / Socket.io</strong><br>
+        The connection stays <em>open</em>, like a phone call. Either side can
+        send a message at any time. When the Python script detects a pothole,
+        the server pushes <code>pothole:new</code> to every connected dashboard
+        — no polling needed.<br><br>
+
+        <strong>Events in this system:</strong><br>
+        <code>pothole:new</code> — new detection (vehicle → backend → dashboard)<br>
+        <code>pothole:updated</code> — status changed (admin action → dashboard)<br>
+        <code>stats:clients</code> — live dashboard count<br>
+        <code>join:region</code> — subscribe to a specific ward only
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+  let socket = null;
+  let countNew = 0;
+  let countEvents = 0;
+
+  // ── Connect ──────────────────────────────────────────────────────────────
+  function connect() {
+    const url = document.getElementById('backend-url').value.trim();
+    if (socket) socket.disconnect();
+
+    socket = io(url, { transports: ['websocket', 'polling'] });
+
+    socket.on('connect', () => {
+      setStatus(true, socket.id);
+      log('system', 'connected', `Socket ID: ${socket.id}`);
+    });
+
+    socket.on('disconnect', (reason) => {
+      setStatus(false);
+      log('system', 'disconnected', reason);
+    });
+
+    socket.on('connect_error', (err) => {
+      log('system', 'connect_error', err.message);
+    });
+
+    // ── pothole:new ──────────────────────────────────────────────────────
+    socket.on('pothole:new', (data) => {
+      countNew++;
+      countEvents++;
+      document.getElementById('metric-new').textContent   = countNew;
+      document.getElementById('metric-events').textContent = countEvents;
+      log('new', 'pothole:new', JSON.stringify({
+        id:       data._id,
+        status:   data.status,
+        severity: data.severity,
+        region:   data.region,
+        coords:   data.location?.coordinates,
+        image:    data.detectedImageUrl?.slice(0, 50) + '…',
+      }, null, 2));
+    });
+
+    // ── pothole:updated ──────────────────────────────────────────────────
+    socket.on('pothole:updated', (data) => {
+      countEvents++;
+      document.getElementById('metric-events').textContent = countEvents;
+      log('updated', 'pothole:updated', JSON.stringify({
+        id:     data._id,
+        status: data.status,
+        worker: data.assignedWorker?.name || null,
+      }, null, 2));
+    });
+
+    // ── stats:clients ────────────────────────────────────────────────────
+    socket.on('stats:clients', ({ connected }) => {
+      document.getElementById('metric-dashboards').textContent = connected;
+      log('clients', 'stats:clients', `${connected} dashboard(s) connected`);
+    });
+  }
+
+  function disconnect() {
+    if (socket) { socket.disconnect(); socket = null; }
+    setStatus(false);
+  }
+
+  // ── Simulate pothole POST ────────────────────────────────────────────────
+  async function simulateDetection() {
+    const url  = document.getElementById('backend-url').value.trim();
+    const lat  = parseFloat(document.getElementById('sim-lat').value);
+    const lng  = parseFloat(document.getElementById('sim-lng').value);
+    const conf = parseFloat(document.getElementById('sim-conf').value);
+    const region = document.getElementById('sim-region').value;
+
+    const result = document.getElementById('sim-result');
+    result.textContent = '⏳ Sending…';
+
+    // Build a minimal 1×1 red JPEG so the API is happy
+    const jpegBytes = atob(
+      '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRof' +
+      'HhohHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwh' +
+      'MjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAB' +
+      'AAEDASIAAhEBAxEB/8QAFgABAQEAAAAAAAAAAAAAAAAABgUE/8QAHhAAAQQDAQEAAAAAAAAAAAAA' +
+      'AAECAwQRBSH/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwD' +
+      'AQACEQMRAD8Amw2a3Ht1DjQGQtY2bHY+MnKUpSlf/9k='
+    );
+    const byteArray = new Uint8Array(jpegBytes.length);
+    for (let i = 0; i < jpegBytes.length; i++) byteArray[i] = jpegBytes.charCodeAt(i);
+    const blob = new Blob([byteArray], { type: 'image/jpeg' });
+
+    const form = new FormData();
+    form.append('image',     blob, 'test.jpg');
+    form.append('latitude',  lat);
+    form.append('longitude', lng);
+    form.append('confidence', conf);
+    form.append('timestamp', new Date().toISOString());
+    form.append('region',    region);
+
+    try {
+      const res = await fetch(`${url}/api/potholes`, { method: 'POST', body: form });
+      const json = await res.json();
+      if (json.success) {
+        result.style.color = '#22c55e';
+        result.textContent = `✅ Created: ${json.data._id}`;
+      } else {
+        result.style.color = '#ef4444';
+        result.textContent = `❌ ${json.error}`;
+      }
+    } catch (e) {
+      result.style.color = '#ef4444';
+      result.textContent = `❌ ${e.message} — is the backend running?`;
+    }
+  }
+
+  function randomize() {
+    // Random point within ~5km of Mumbai centre
+    document.getElementById('sim-lat').value  = (19.0760 + (Math.random()-0.5)*0.05).toFixed(6);
+    document.getElementById('sim-lng').value  = (72.8777 + (Math.random()-0.5)*0.05).toFixed(6);
+    document.getElementById('sim-conf').value = (Math.random()*0.4+0.55).toFixed(2);
+  }
+
+  // ── UI helpers ───────────────────────────────────────────────────────────
+  function setStatus(connected, id = '') {
+    const pill  = document.getElementById('status-pill');
+    const label = document.getElementById('status-label');
+    pill.className  = connected ? 'connected' : 'disconnected';
+    label.textContent = connected ? `Connected · ${id.slice(0,8)}…` : 'Disconnected';
+  }
+
+  function log(type, event, body) {
+    const el = document.getElementById('event-log');
+    const time = new Date().toLocaleTimeString();
+    const item = document.createElement('div');
+    item.className = `event-item ${type}`;
+    item.innerHTML =
+      `<div class="event-meta">${event} · ${time}</div>` +
+      `<div class="event-body">${escapeHtml(body)}</div>`;
+    el.insertBefore(item, el.firstChild);
+    // Keep only last 50 events
+    while (el.children.length > 50) el.removeChild(el.lastChild);
+  }
+
+  function clearLog() {
+    document.getElementById('event-log').innerHTML = '';
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+</script>
+
+</body>
+</html>
